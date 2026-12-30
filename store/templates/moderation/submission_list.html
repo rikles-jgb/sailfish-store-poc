@@ -1,0 +1,23 @@
+{% extends "store/base.html" %}
+{% block title %}Modération — Sailfish Store{% endblock %}
+{% block content %}
+<h1>File de modération</h1>
+{% if submissions %}
+<table>
+  <thead><tr><th>Application</th><th>Version</th><th>Développeur</th><th>Soumise le</th><th></th></tr></thead>
+  <tbody>
+  {% for submission in submissions %}
+    <tr>
+      <td>{{ submission.application.name }}<br><code>{{ submission.application.package_name }}</code></td>
+      <td>{{ submission.evr }}<br>{{ submission.architecture }}</td>
+      <td>{{ submission.developer.name }}</td>
+      <td>{{ submission.created_at }}</td>
+      <td><a href="{% url 'moderation-submission-detail' submission.id %}">Examiner</a></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="empty">Aucune soumission en attente.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "store/base.html" %}
+{% block title %}{{ application.name }} — Sailfish Store{% endblock %}
+{% block content %}
+<p><a href="{% url 'catalog-list' %}">← Retour au catalogue</a></p>
+<h1>{{ application.name }}</h1>
+<p class="lead">{{ application.summary }}</p>
+<p>Par {{ application.developer.name }} — <code>{{ application.package_name }}</code></p>
+{% if application.description %}<section><h2>Description</h2><p>{{ application.description|linebreaks }}</p></section>{% endif %}
+<section>
+  <h2>Versions publiées</h2>
+  {% for version in versions %}
+  <article class="card version">
+    <h3>{{ version.evr }} — {{ version.architecture }}</h3>
+    <dl>
+      <dt>Publiée le</dt><dd>{{ version.published_at }}</dd>
+      <dt>SHA-256</dt><dd><code>{{ version.sha256 }}</code></dd>
+      <dt>Clé du développeur</dt><dd><code>{{ version.gpg_key.fingerprint }}</code></dd>
+      <dt>Emplacement dans le dépôt</dt><dd><code>{{ version.publication_receipt.path }}</code></dd>
+    </dl>
+    {% if version.changelog %}<h4>Journal des changements</h4><p>{{ version.changelog|linebreaks }}</p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}
