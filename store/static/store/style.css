@@ -1,0 +1,143 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+}
+
+.site-header {
+  align-items: center;
+  background: #12355b;
+  display: flex;
+  justify-content: space-between;
+  padding: 1rem 5vw;
+}
+
+.site-header a {
+  color: #fff;
+  margin-left: 1rem;
+  text-decoration: none;
+}
+
+.brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+main {
+  margin: 2rem auto;
+  max-width: 1100px;
+  padding: 0 1rem;
+}
+
+footer {
+  margin: 3rem auto;
+  max-width: 1100px;
+  opacity: 0.7;
+  padding: 0 1rem;
+}
+
+.card-grid,
+.two-columns {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.card {
+  border: 1px solid #8886;
+  border-radius: 0.5rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+}
+
+.lead {
+  font-size: 1.15rem;
+}
+
+dl {
+  display: grid;
+  gap: 0.35rem 1rem;
+  grid-template-columns: minmax(120px, auto) 1fr;
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+code,
+pre {
+  font-family: ui-monospace, monospace;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+th,
+td {
+  border-bottom: 1px solid #8886;
+  padding: 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.checks {
+  list-style: none;
+  padding: 0;
+}
+
+.checks li {
+  border-left: 0.3rem solid #888;
+  margin-bottom: 0.75rem;
+  padding-left: 0.75rem;
+}
+
+.check-pass { border-color: #27864a !important; }
+.check-fail { border-color: #c43d3d !important; }
+.check-warn { border-color: #c48722 !important; }
+
+.message {
+  border-radius: 0.35rem;
+  padding: 0.75rem;
+}
+
+.message.success { background: #27864a33; }
+.message.error { background: #c43d3d33; }
+
+.moderation-form textarea {
+  box-sizing: border-box;
+  margin: 0.5rem 0 1rem;
+  width: 100%;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+button {
+  border: 0;
+  border-radius: 0.35rem;
+  color: #fff;
+  cursor: pointer;
+  padding: 0.65rem 1rem;
+}
+
+.approve { background: #27864a; }
+.reject { background: #c43d3d; }
+.empty { opacity: 0.75; }

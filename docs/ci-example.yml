@@ -1,0 +1,52 @@
+name: Build and submit RPM
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  submit:
+    runs-on: sailfish-sdk
+    env:
+      STORE_URL: ${{ vars.STORE_URL }}
+      SDK_RPM_DIR: ${{ vars.SDK_RPM_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with Sailfish SDK
+        run: |
+          sfdk build
+          mkdir -p out
+          cp "$SDK_RPM_DIR"/harbour-demo-*.rpm out/
+          RPM_PATH=$(find out -maxdepth 1 -name 'harbour-demo-*.rpm' -print -quit)
+          test -n "$RPM_PATH"
+          echo "RPM_PATH=$RPM_PATH" >> "$GITHUB_ENV"
+
+      - name: Sign RPM
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_FINGERPRINT: ${{ secrets.GPG_FINGERPRINT }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -p "$GNUPGHOME"
+          chmod 700 "$GNUPGHOME"
+          printf %s "$GPG_PRIVATE_KEY" | gpg --batch --import
+          rpmsign --addsign -D "_gpg_name $GPG_FINGERPRINT" "$RPM_PATH"
+
+      - name: Submit to community store
+        env:
+          STORE_TOKEN: ${{ secrets.STORE_TOKEN }}
+          STORE_KEY_ID: ${{ secrets.STORE_KEY_ID }}
+        run: |
+          curl --fail-with-body -X POST "$STORE_URL/api/v1/submissions/" \
+            -H "Authorization: Token $STORE_TOKEN" \
+            -F "package_name=harbour-demo" \
+            -F "key_id=$STORE_KEY_ID" \
+            -F "epoch=0" \
+            -F "version=${GITHUB_REF_NAME#v}" \
+            -F "release=1" \
+            -F "architecture=aarch64" \
+            -F "changelog=Build ${GITHUB_SHA}" \
+            -F "rpm=@${RPM_PATH}"

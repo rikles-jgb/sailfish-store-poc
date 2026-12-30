@@ -1,0 +1,53 @@
+{% extends "store/base.html" %}
+{% block title %}Examen {{ submission.application.name }} — Sailfish Store{% endblock %}
+{% block content %}
+<p><a href="{% url 'moderation-submission-list' %}">← File de modération</a></p>
+<h1>{{ submission.application.name }} {{ submission.evr }}</h1>
+<p class="lead">{{ submission.application.summary }}</p>
+<div class="two-columns">
+  <section class="card">
+    <h2>Soumission</h2>
+    <dl>
+      <dt>Identifiant</dt><dd><code>{{ submission.id }}</code></dd>
+      <dt>Développeur</dt><dd>{{ submission.developer.name }}</dd>
+      <dt>Paquet</dt><dd><code>{{ submission.application.package_name }}</code></dd>
+      <dt>Architecture</dt><dd>{{ submission.architecture }}</dd>
+      <dt>Empreinte SHA-256</dt><dd><code>{{ submission.sha256 }}</code></dd>
+      <dt>Clé GPG</dt><dd><code>{{ submission.gpg_key.fingerprint }}</code></dd>
+      <dt>Fichier original</dt><dd>{{ submission.original_filename }}</dd>
+      <dt>Statut</dt><dd><strong>{{ submission.get_status_display }}</strong></dd>
+    </dl>
+    {% if submission.changelog %}<h3>Journal des changements</h3><p>{{ submission.changelog|linebreaks }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Analyses automatiques</h2>
+    <ul class="checks">
+      {% for result in submission.analysis_results.all %}
+      <li class="check-{{ result.status }}"><strong>{{ result.name }}</strong> — {{ result.get_status_display }}{% if result.detail %}<pre>{{ result.detail }}</pre>{% endif %}</li>
+      {% empty %}<li>Aucun résultat enregistré.</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% if submission.status == "pending_moderation" %}
+<section class="card moderation-form">
+  <h2>Décision humaine</h2>
+  <form method="post" action="{% url 'moderation-submission-decision' submission.id %}">
+    {% csrf_token %}
+    <label for="reason">Motif ou note de modération</label>
+    <textarea id="reason" name="reason" rows="4" placeholder="Obligatoire en cas de rejet"></textarea>
+    <div class="actions">
+      <button class="approve" type="submit" name="decision" value="approve">Approuver</button>
+      <button class="reject" type="submit" name="decision" value="reject">Rejeter</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% if submission.moderation_decisions.all %}
+<section>
+  <h2>Journal des décisions</h2>
+  {% for decision in submission.moderation_decisions.all %}
+  <p><strong>{{ decision.get_decision_display }}</strong> par {{ decision.moderator }} le {{ decision.created_at }}{% if decision.reason %} — {{ decision.reason }}{% endif %}</p>
+  {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

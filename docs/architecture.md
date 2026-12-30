@@ -1,77 +1,111 @@
-# Architecture
+# Architecture et modèle de confiance
 
-## Principe
+## 1. Modèle retenu
 
-La plateforme ne recompile pas les applications. Le développeur reste responsable de son build et signe le RPM avec sa clé GPG. La plateforme vérifie cette signature, analyse le paquet, fait modérer la soumission, puis publie le binaire approuvé dans un dépôt unique.
+La plateforme accepte des **RPM binaires signés par les développeurs**. Elle ne recompile pas les sources et ne prétend donc pas établir une correspondance entre le binaire et un commit donné.
 
-Ce modèle ne prouve pas que le binaire correspond à un code source donné. La sécurité repose donc sur la signature développeur, les contrôles automatisés, les tests dynamiques et la revue humaine.
+Les garanties sont séparées :
 
-## Composants cibles
+1. **Origine déclarée** : le RPM est signé avec une clé associée à un développeur authentifié.
+2. **Intégrité à l’ingestion** : la signature est vérifiée dans un trousseau isolé contenant uniquement la clé attendue, puis le SHA-256 du fichier est enregistré.
+3. **Conformité** : les métadonnées extraites par `rpm` doivent correspondre aux champs soumis.
+4. **Anti-retour arrière** : une version équivalente ou plus ancienne ne peut pas remplacer une version approuvée ou publiée pour la même application et la même architecture.
+5. **Revue humaine** : seul un membre du personnel peut approuver ou rejeter après analyse.
+6. **Distribution** : le dépôt est régénéré avec `createrepo_c` et `repomd.xml` est signé avec une clé distincte détenue par la plateforme.
 
-- **Django** : portail développeur, modération, catalogue web et API ;
-- **PostgreSQL** : métadonnées, clés, soumissions et journal d’audit ;
-- **stockage privé S3 compatible** : RPM et rapports d’analyse ;
-- **workers Celery** : vérifications et analyses asynchrones ;
-- **outils RPM/GPG isolés** : vérification des signatures et inspection des paquets ;
-- **générateur de dépôt** : métadonnées RPM signées avec une clé détenue par la plateforme ;
-- **API publique en lecture** : catalogue pour le web et un futur client mobile.
+La signature développeur est vérifiée par la plateforme à l’ingestion. La signature du dépôt protège ensuite les métadonnées pendant la distribution. Ce sont deux contrôles complémentaires, pas deux preuves équivalentes.
 
-SQLite et l’exécution synchrone sont acceptables pour le PoC local.
+## 2. Composants
 
-## États d’une soumission
+| Composant | PoC actuel | Cible de production |
+|---|---|---|
+| Backend | Django 5.2 | Django derrière HTTPS et reverse proxy |
+| Base | SQLite | PostgreSQL sauvegardé |
+| API | vues Django JSON | même contrat, avec limitation de débit |
+| Analyses | synchrones | workers Celery isolés et jetables |
+| Fichiers | `MEDIA_ROOT` local, non exposé | bucket privé S3 compatible |
+| Signature | `gpg`, `rpmkeys`, `rpm` | outils épinglés, trousseaux jetables, surveillance |
+| Publication | `createrepo_c` + GPG | service dédié, clé plateforme en HSM ou hors ligne |
+| Catalogue | templates Django + JSON | API publique versionnée et client mobile |
+
+## 3. Modèle de données
+
+- `Developer` : identité et état du compte développeur.
+- `APIToken` : jeton nommé, révocable ; seul son hash et son préfixe sont stockés.
+- `GPGKey` : clé publique, empreinte, challenge, état de vérification et révocation.
+- `Application` : paquet RPM unique, propriétaire et métadonnées du catalogue.
+- `Submission` : version, architecture, fichier privé, empreinte, état et reçu de publication.
+- `AnalysisResult` : résultat nommé et détaillé de chaque contrôle.
+- `ModerationDecision` : décision, modérateur, motif et horodatage.
+
+Les soumissions et décisions ne sont pas modifiables depuis l’administration. Une correction passe par une nouvelle soumission.
+
+## 4. Machine à états
 
 ```text
 pending_analysis
-  ├── rejected             (contrôle automatique bloquant)
-  └── pending_moderation   (contrôles automatiques terminés)
-          ├── rejected     (décision humaine)
-          └── approved     (décision humaine)
+  ├── analysis_error       (outil indisponible ou erreur d’infrastructure)
+  ├── rejected             (contrôle de sécurité non satisfait)
+  └── pending_moderation
+          ├── rejected     (motif humain obligatoire)
+          └── approved
                   └── published
 ```
 
-Une soumission rejetée ou publiée est immuable. Toute nouvelle version crée une nouvelle soumission.
+Transitions implémentées dans :
 
-## Contrôles à l’ingestion
+- `store/services/analyses.py` ;
+- `store/services/moderation.py` ;
+- `store/services/publisher.py`.
 
-- authentification par jeton révocable, limité aux paquets du développeur ;
-- clé GPG enregistrée et vérifiée ;
-- signature RPM valide et signataire correspondant au développeur ;
-- paquet autorisé pour ce développeur ;
-- version RPM strictement supérieure à la dernière version publiée ;
-- empreinte SHA-256 enregistrée avant analyse ;
-- taille et type de fichier limités.
+Une erreur d’infrastructure ne doit pas être présentée comme un rejet lié à la qualité du paquet : elle produit `analysis_error` et peut être relancée avec `manage.py analyze_submission <uuid>`.
 
-## Analyses automatiques
+## 5. Frontières de confiance
 
-Le PoC définit une interface de contrôles remplaçable. La version de production devra notamment inclure :
+### CI développeur
 
-- validation de la signature avec un trousseau GPG isolé ;
-- inspection des métadonnées avec les outils RPM, sans faire confiance aux seul champs du formulaire ;
-- analyse antivirus ;
-- contrôle des dépendances et des permissions Sailjail ;
-- comparaison des permissions avec la version précédente ;
-- installation et test comportemental dans une VM Sailfish OS jetable ;
-- détection de contenu suspect et scan des licences.
+La CI possède un jeton limité à son compte et la clé privée de signature. Elle peut soumettre ses propres applications, pas celles des autres.
 
-## Modération et publication
+### API Django
 
-Un modérateur consulte le rapport, l’historique du développeur et le diff de permissions. Sa décision est journalisée avec son identité, son motif et l’empreinte exacte du binaire.
+L’API authentifie le jeton, vérifie la propriété de l’application et de la clé, limite la taille du fichier et enregistre le hash avant analyse. Les fichiers restent dans un stockage privé ; aucune route ne sert directement `MEDIA_ROOT`.
 
-Le dépôt de production doit être régénéré depuis les versions approuvées, puis ses métadonnées doivent être signées avec une clé plateforme conservée hors des workers. La clé privée ne figure jamais dans ce dépôt Git.
+### Workers d’analyse
 
-## API cible
+Les outils externes traitent des fichiers non fiables. En production, ils doivent tourner sans privilèges, sans accès au réseau sauf liste explicite, avec limites de temps, de mémoire et d’espace disque.
 
-- `POST /api/v1/keys/` : enregistrer une clé publique ;
-- `POST /api/v1/keys/<id>/verify/` : vérifier la possession de la clé ;
-- `POST /api/v1/submissions/` : soumettre un RPM signé ;
-- `GET /api/v1/submissions/<uuid>/` : suivre une soumission ;
-- `GET /api/v1/apps/` : consulter le catalogue public ;
-- webhooks de changement de statut pour les CI.
+### Modération
 
-## Limites assumées du PoC
+Le personnel consulte les résultats et décide via des vues protégées par `staff_member_required` et CSRF. L’identité du modérateur et le motif sont persistés.
 
-- pas de construction de paquets par la plateforme ;
-- pas de preuve de reproductibilité du build ;
-- pas de sandbox de production ni de stockage S3 ;
-- pas de signature réelle du dépôt sans outils système et clé dédiée ;
-- pas d’application mobile dans ce premier jalon.
+### Publication
+
+Le publisher refuse de publier sans `REPO_GPG_HOMEDIR` et `REPO_KEY_FINGERPRINT`. Il recopie le RPM, vérifie son hash, régénère les métadonnées et signe `repomd.xml` avant de marquer la soumission comme publiée.
+
+## 6. Interfaces remplaçables
+
+Les classes sont configurées par variables d’environnement :
+
+- `SIGNATURE_VERIFIER_CLASS` ;
+- `RPM_INSPECTOR_CLASS` ;
+- `REPOSITORY_PUBLISHER_CLASS`.
+
+Cette injection permet de tester le workflow sans outils RPM. Elle ne doit pas être utilisée pour désactiver les contrôles en production.
+
+## 7. Contrôles non encore implémentés
+
+Le PoC ne remplace pas les analyses suivantes :
+
+- antivirus et détection de comportements suspects ;
+- validation Harbour/rpmlint ;
+- extraction et comparaison des permissions Sailjail ;
+- analyse des licences et dépendances ;
+- installation et observation réseau/fichiers dans une VM Sailfish OS ;
+- vérification différentielle de l’algorithme EVR avec `rpm.labelCompare` ;
+- tests d’intégration de `RpmSignatureVerifier` sur les versions RPM/GPG cibles.
+
+## 8. Révocation
+
+Les jetons et clés peuvent être révoqués dans l’administration. La révocation d’une clé empêche de nouvelles soumissions avec cette clé.
+
+Le retrait d’une version déjà publiée nécessite en production une procédure dédiée : marquage dans la base, régénération complète du dépôt sans le RPM, nouvelle signature des métadonnées et communication aux utilisateurs. Cette procédure n’est pas encore automatisée dans le PoC.

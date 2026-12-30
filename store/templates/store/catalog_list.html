@@ -1,0 +1,25 @@
+{% extends "store/base.html" %}
+{% block title %}Catalogue — Sailfish Store{% endblock %}
+{% block content %}
+<h1>Catalogue communautaire</h1>
+<p>Applications dont une version a été approuvée par un modérateur puis publiée.</p>
+{% if applications %}
+<div class="card-grid">
+  {% for application in applications %}
+  <article class="card">
+    <h2><a href="{% url 'catalog-detail' application.slug %}">{{ application.name }}</a></h2>
+    <p>{{ application.summary }}</p>
+    <dl>
+      <dt>Paquet</dt><dd><code>{{ application.package_name }}</code></dd>
+      <dt>Développeur</dt><dd>{{ application.developer.name }}</dd>
+      {% with version=application.published_versions.0 %}
+      {% if version %}<dt>Version</dt><dd>{{ version.evr }} — {{ version.architecture }}</dd>{% endif %}
+      {% endwith %}
+    </dl>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<p class="empty">Aucune application publiée pour le moment.</p>
+{% endif %}
+{% endblock %}
